@@ -1,0 +1,19 @@
+# Build outputs
+build/
+*.o
+*.out
+
+# Secrets & local overrides
+.env
+.env.local
+
+# Python / pytest (for Step 2)
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Editor & OS files
+.vscode/
+.DS_Store
+*.log
