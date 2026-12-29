@@ -1,0 +1,73 @@
+name: NetPulse CI
+
+on:
+  push:
+    branches: [main, "feat/**", "test/**", "infra/**"]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: netpulse
+          POSTGRES_USER: netpulse
+          POSTGRES_PASSWORD: ci_test_password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U netpulse -d netpulse"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+
+    env:
+      REDIS_HOST: 127.0.0.1
+      REDIS_PORT: "6379"
+      PG_HOST: 127.0.0.1
+      PG_PORT: "5432"
+      PG_DB: netpulse
+      PG_USER: netpulse
+      PG_PASSWORD: ci_test_password
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Install build & database client dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libhiredis-dev libpq-dev postgresql-client
+
+      - name: Initialize PostgreSQL schema
+        run: PGPASSWORD="$PG_PASSWORD" psql -h "$PG_HOST" -U "$PG_USER" -d "$PG_DB" -f db/init.sql
+
+      - name: Build NetPulse (Release)
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release
+          cmake --build build -j"$(nproc)"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install test dependencies
+        run: pip install -r tests/requirements.txt
+
+      - name: Run pytest suite
+        run: pytest -v
